@@ -1,0 +1,8 @@
+# Add injury / suspension news you know about here, mainly for the Championship, League One and League Two
+# (Premier League injuries are downloaded automatically).  Lines starting with # are ignored.
+# team: as you'd normally write it, e.g. Sheffield Wednesday, MK Dons, Wrexham
+# importance_1_to_10: 10 = the team's best player, 5 = a regular starter, 2 = a squad player
+# status: out, doubt or returning
+# Example (remove the # to use it):
+# Wrexham,Joe Bloggs,FWD,8,out
+team,player,position,importance_1_to_10,status

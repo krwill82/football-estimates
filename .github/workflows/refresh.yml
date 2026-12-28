@@ -1,0 +1,76 @@
+name: Refresh football estimates
+
+on:
+  schedule:
+    # every 15 minutes, 6am to 11pm UTC, every day (GitHub sometimes starts these a few minutes late)
+    - cron: "7,22,37,52 6-22 * * *"
+  workflow_dispatch:          # the "Run workflow" button
+  push:
+    branches: [main]
+
+permissions:
+  contents: write             # keep the saved data
+  pages: write                # publish the page
+  id-token: write
+
+concurrency:                  # never two refreshes at once
+  group: refresh
+  cancel-in-progress: false
+
+env:
+  TZ: Europe/London
+  PYTHONIOENCODING: utf-8
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Get the saved data
+        run: python3 cloud_refresh.py restore
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STATE_PASSWORD: ${{ secrets.STATE_PASSWORD }}
+
+      - name: Refresh, if one is due
+        id: refresh
+        run: python3 cloud_refresh.py refresh
+        env:
+          ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
+          HIGHLIGHTLY_KEY: ${{ secrets.HIGHLIGHTLY_KEY }}
+
+      - name: Keep the data for next time
+        if: ${{ !cancelled() && steps.refresh.outputs.ran == 'true' }}
+        run: python3 cloud_refresh.py save
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STATE_PASSWORD: ${{ secrets.STATE_PASSWORD }}
+
+      - name: Prepare the page
+        if: steps.refresh.outputs.ran == 'true'
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+
+      - name: Publish the page
+        id: deploy
+        if: steps.refresh.outputs.ran == 'true'
+        uses: actions/deploy-pages@v5
+
+      # GitHub switches off timetables in repositories with no changes for 60 days,
+      # so make a tiny change once a month.
+      - name: Keep the timetable alive
+        run: |
+          if [ $(( $(date +%s) - $(git log -1 --format=%ct) )) -gt 2592000 ]; then
+            date -u > heartbeat.txt
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add heartbeat.txt
+            git commit -m "Monthly heartbeat"
+            git push
+          fi

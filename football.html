@@ -1,0 +1,888 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Football Estimates</title>
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" type="image/png" href="football_icon.png">
+<link rel="manifest" href="app.webmanifest">
+<meta name="theme-color" content="#14324f">
+<style>
+  :root { --ink:#1d2430; --muted:#5d6878; --line:#dde2ea; --bg:#f6f7f9; --card:#fff;
+          --home:#1f6feb; --away:#b4232c; --draw:#6b7280; --flag:#0f7b3f; --flagbg:#e4f5ea; --warn:#8a5a00; --warnbg:#fff4dc; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.45 "Segoe UI", system-ui, sans-serif; color:var(--ink); background:var(--bg); }
+  header { background:#14324f; color:#fff; padding:14px 22px; }
+  header h1 { margin:0; font-size:20px; font-weight:600; }
+  header { position:relative; }
+  #refreshBtn { position:absolute; right:22px; top:14px; background:#fff; color:#14324f; border:0; border-radius:6px;
+                padding:6px 12px; font:600 13px "Segoe UI", system-ui, sans-serif; cursor:pointer; }
+  #refreshBtn:hover { background:#e8f1fd; }
+  #refreshBtn:disabled { opacity:.6; cursor:default; }
+  header .sub { color:#c9d6e5; font-size:13px; margin-top:3px; }
+  nav { display:flex; gap:4px; padding:0 22px; background:#14324f; }
+  nav button { background:none; border:0; color:#c9d6e5; padding:8px 14px; font:inherit; cursor:pointer; border-radius:6px 6px 0 0; }
+  nav button.on { background:var(--bg); color:var(--ink); font-weight:600; }
+  main { padding:16px 22px 40px; max-width:1400px; }
+  .notice { background:var(--warnbg); border:1px solid #f0d9a8; color:#5c3d00; border-radius:8px; padding:10px 14px; margin-bottom:12px; }
+  .notice b { color:#3d2900; }
+  .controls { display:flex; flex-wrap:wrap; gap:18px; align-items:center; background:var(--card); border:1px solid var(--line);
+              border-radius:8px; padding:10px 14px; margin-bottom:12px; }
+  .controls fieldset { border:0; padding:0; margin:0; display:flex; gap:10px; align-items:center; }
+  .controls legend { float:left; font-weight:600; margin-right:6px; }
+  .controls label { white-space:nowrap; cursor:pointer; }
+  .controls input[type=range] { width:140px; vertical-align:middle; }
+  .controls .val { display:inline-block; min-width:38px; font-weight:600; }
+  h2.day { font-size:18px; margin:24px 0 4px; padding-bottom:4px; border-bottom:2px solid #14324f; color:#14324f; }
+  .started { font-size:10px; font-weight:700; color:#5d6878; background:#eef1f5; border-radius:4px; padding:0 4px; white-space:nowrap; }
+  h2.league { font-size:16px; margin:18px 0 6px; }
+  table.fx { width:100%; border-collapse:collapse; background:var(--card); border:1px solid var(--line); border-radius:8px; overflow:hidden; }
+  table.fx th, table.fx td { padding:7px 8px; border-bottom:1px solid var(--line); text-align:center; vertical-align:middle; }
+  table.fx th { background:#eef1f5; font-size:12px; color:var(--muted); font-weight:600; }
+  table.fx th.grp { border-left:2px solid var(--line); }
+  table.fx td.grp { border-left:2px solid var(--line); }
+  table.fx td.match { text-align:left; min-width:230px; }
+  .team { font-weight:600; }
+  .pos { color:var(--muted); font-size:12px; }
+  .form { font-family:Consolas, monospace; font-size:11px; letter-spacing:1px; }
+  .form .W { color:#0f7b3f; } .form .D { color:#6b7280; } .form .L { color:#b4232c; }
+  .cell { cursor:help; border-radius:5px; padding:3px 4px; min-width:58px; display:inline-block; }
+  .cell .o { font-weight:600; font-size:14px; }
+  .cell .p { font-size:11px; color:var(--muted); display:block; }
+  .cell.flag { background:var(--flagbg); outline:1px solid #9fd8b4; }
+  .cell.flag .o { color:var(--flag); }
+  .badge { display:inline-block; font-size:10px; font-weight:700; color:var(--flag); }
+  .nodata { color:var(--muted); font-size:12px; }
+  .xi { font-size:10px; font-weight:700; color:#0f5130; background:#e4f5ea; border:1px solid #b5e0c3; border-radius:4px; padding:0 4px; }
+  .ko { font-variant-numeric:tabular-nums; color:var(--muted); }
+  #tip { position:fixed; z-index:10; max-width:560px; background:#fff; border:1px solid #b9c3d1; border-radius:8px; padding:10px 12px;
+         box-shadow:0 6px 24px rgba(20,40,70,.18); font-size:12.5px; display:none; pointer-events:none; }
+  #tip { max-height:calc(100vh - 16px); overflow-y:auto; }
+  #tip.wide { width:min(1320px, calc(100vw - 16px)); max-width:none; }
+  #tip.tight { font-size:11.5px; padding:8px 10px; }
+  #tip.tight .small { font-size:10.5px; }
+  #tip.tight td, #tip.tight th { padding:1px 5px; }
+  .tipgrid { display:grid; grid-template-columns:minmax(0, 1.25fr) minmax(0, 1fr) minmax(0, 1fr); gap:4px 16px; align-items:start; }
+
+  .tipgrid .side > div { margin-bottom:7px; }
+  .tipgrid .xilist { color:var(--muted); }
+  @media (max-width: 1000px) { .tipgrid { grid-template-columns:1fr; } }
+  #tip h4 { margin:0 0 6px; font-size:13px; }
+  #tip table { border-collapse:collapse; width:100%; margin:4px 0; }
+  #tip td, #tip th { padding:2px 6px; border-bottom:1px solid #eef1f5; text-align:right; }
+  #tip td:first-child, #tip th:first-child { text-align:left; }
+  #tip .small { color:var(--muted); font-size:11.5px; }
+  #tip .plus { color:var(--home); } #tip .minus { color:var(--away); }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:14px 18px; margin-bottom:14px; }
+  .card h3 { margin:0 0 8px; font-size:16px; }
+  .card table { border-collapse:collapse; margin:6px 0; }
+  .card td, .card th { padding:4px 10px; border-bottom:1px solid var(--line); text-align:right; }
+  .card td:first-child, .card th:first-child { text-align:left; }
+  .card th { background:#eef1f5; font-size:12px; }
+  .good { color:var(--flag); font-weight:600; } .bad { color:var(--away); font-weight:600; }
+  footer { color:var(--muted); font-size:12px; padding:0 22px 30px; max-width:1400px; }
+  .hidden { display:none; }
+  #refreshBar { display:none; padding:8px 22px; font-size:13px; }
+  #refreshBar.running { display:block; background:#e8f1fd; color:#163d6b; border-bottom:1px solid #c6dbf5; }
+  #refreshBar.problem { display:block; background:var(--warnbg); color:#5c3d00; border-bottom:1px solid #f0d9a8; }
+  #refreshBar.ok { display:block; background:#e4f5ea; color:#0f5130; border-bottom:1px solid #b5e0c3; }
+  .spin { display:inline-block; width:11px; height:11px; border:2px solid #9bbbe3; border-top-color:#1f6feb; border-radius:50%; animation:sp 0.8s linear infinite; vertical-align:-1px; margin-right:6px; }
+  @keyframes sp { to { transform:rotate(360deg); } }
+  /* ---------- phones */
+  .mcard { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:10px 10px 6px; margin-bottom:10px; }
+  .mcard .mhead { margin-bottom:6px; line-height:1.5; }
+  .mcard table { width:100%; border-collapse:collapse; table-layout:fixed; }
+  .mcard th { font-size:11px; color:var(--muted); font-weight:600; padding:2px 0; }
+  .mcard td { text-align:center; padding:3px 0; border-top:1px solid var(--line); }
+  .mcard td.rl, .mcard th.rl { text-align:left; font-size:11.5px; color:var(--muted); width:27%; font-weight:600; }
+  .mcard .cell { min-width:0; padding:3px 2px; display:block; }
+  .tipclose { display:none; }
+  @media (max-width: 700px) {
+    body { font-size:14.5px; }
+    header { padding:10px 12px; }
+    header h1 { font-size:18px; padding-right:90px; }
+    #refreshBtn { right:12px; top:10px; padding:6px 10px; }
+    header .sub { font-size:12px; }
+    nav { padding:0 6px; overflow-x:auto; }
+    nav button { padding:8px 9px; font-size:13px; white-space:nowrap; }
+    main { padding:10px 10px 30px; }
+    #refreshBar { padding:8px 12px; }
+    footer { padding:0 12px 24px; }
+    .controls { gap:10px; padding:10px; flex-direction:column; align-items:flex-start; }
+    .controls fieldset { flex-wrap:wrap; gap:6px 12px; }
+    .controls label { white-space:normal; }
+    .card { padding:12px; }
+    .card table { display:block; overflow-x:auto; max-width:100%; }
+    #tip { left:0 !important; right:0; top:auto !important; bottom:0; max-width:none; max-height:72vh; overflow-y:auto;
+           border-radius:14px 14px 0 0; pointer-events:auto; padding:8px 12px 18px; font-size:13px; }
+    #tip table { display:block; overflow-x:auto; }
+    .tipclose { display:block; position:sticky; top:-8px; background:#fff; text-align:right; padding:6px 0; font-weight:600; color:var(--home); cursor:pointer; }
+  }
+  .luchg { font-size:10.5px; font-weight:700; white-space:nowrap; }
+  .luchg.up { color:#0f5130; } .luchg.down { color:#b4232c; } .luchg.same { color:var(--muted); }
+  .imp { display:inline-block; font-size:10px; font-weight:700; border-radius:4px; padding:0 4px; margin-right:3px; white-space:nowrap; }
+  .imp.key { background:#14324f; color:#fff; } .imp.reg { background:#dbe7f6; color:#14324f; }
+  .imp.rot { background:#eef1f5; color:#5d6878; } .imp.fri { background:#f6f7f9; color:#8a94a3; border:1px solid #dde2ea; }
+  .wwy { color:var(--muted); }
+  .legend-chip { display:inline-block; width:12px; height:12px; border-radius:3px; background:var(--flagbg); outline:1px solid #9fd8b4; vertical-align:-2px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Football Estimates</h1>
+  <button id="refreshBtn" type="button" title="Download the latest odds, line-ups, results and team news, and rebuild the estimates">↻ Refresh</button>
+  <div class="sub" id="sub">Loading…</div>
+</header>
+<div id="refreshBar"></div>
+<nav>
+  <button class="on" data-tab="games">Next 7 days</button>
+  <button data-tab="gaps">Biggest differences</button>
+  <button data-tab="method">How it works, back-test and limits</button>
+</nav>
+<main>
+  <section id="games">
+    <div class="notice">
+      <b>For interest only, not betting advice.</b> These are estimates from a simple statistical model. Football is
+      very unpredictable and nothing here is a sure thing. In testing on past seasons the bookmakers' own odds were <i>more</i>
+      accurate than our model (see the second tab). A “value flag” only means our estimate is a bit higher than the
+      bookmakers'. It does not mean a bet would make money.
+    </div>
+    <div id="oddsNote"></div>
+    <div id="oddsInfo" style="color:var(--muted);font-size:12.5px;margin:-2px 0 4px"></div>
+    <div id="lineupInfo" style="color:var(--muted);font-size:12.5px;margin:0 0 10px"></div>
+    <div class="controls">
+      <label>Day: <select id="daySel"></select></label>
+      <fieldset id="leagueBoxes"><legend>Leagues</legend></fieldset>
+      <label title="How much our model counts against the bookmakers when making 'Our estimate'. 0% = bookmakers only, 100% = our model only.">
+        Our model's say: <input type="range" id="weight" min="0" max="50" step="5" value="10"> <span class="val" id="weightVal">10%</span>
+      </label>
+      <label title="Only flag an outcome if our estimate is higher than the bookmakers' margin-free chance by at least this many percentage points.">
+        Flag when higher by at least <input type="number" id="edge" min="0" max="20" step="0.5" value="1" style="width:54px"> points
+      </label>
+      <label><input type="checkbox" id="onlyFlags"> Only games with a flag</label>
+      <label><input type="checkbox" id="showModel" checked> Show “Our model alone” column</label>
+    </div>
+    <div class="small" style="color:var(--muted);margin:-4px 0 10px">
+      Hover over any odds for the breakdown. <span class="legend-chip"></span> = value flag (our estimate higher than the bookmakers' margin-free chance).
+      Odds are decimal (2.50 means a £1 stake returns £2.50 including the stake). Percentages are chances out of 100.
+      Once a game's line-ups are confirmed (<span class="xi">XI ✓</span>), a figure in brackets after our chances, such as <span class="luchg up">(+2.1)</span>, shows how much the line-ups changed them, in percentage points.
+    </div>
+    <div id="tables"></div>
+  </section>
+
+  <section id="gaps" class="hidden">
+    <div class="notice">
+      <b>For interest only, not betting advice.</b> This lists every result our model rates as more likely than the bookmakers do, biggest difference first.
+      A big difference usually means our model is missing something the bookmakers know (team news, tactics, motivation), not that the bookmakers are wrong.
+      In testing on past seasons the bookmakers were <i>more</i> accurate than our model, and the outcomes where our model disagreed most did not make money.
+    </div>
+    <div class="controls">
+      <label>Day: <select id="gapDaySel"></select></label>
+      <fieldset id="gapLeagues"><legend>Leagues</legend></fieldset>
+      <label title="Our model alone shows the biggest differences. 'Our estimate' is the model blended with the bookmakers at the slider setting on the first tab, so its differences are much smaller.">
+        Compare the bookmakers with:
+        <select id="gapSource"><option value="model">Our model alone</option><option value="final">Our estimate (model + bookmakers)</option></select>
+      </label>
+      <label>Show at least <input type="number" id="gapMin" min="0" max="30" step="0.5" value="0" style="width:54px"> points of difference</label>
+    </div>
+    <div class="small" style="color:var(--muted);margin:-4px 0 10px">
+      “Difference” is our chance minus the bookmakers' margin-free chance, in percentage points. Hover over the odds for the full breakdown.
+      Games without bookmaker odds yet are left out.
+    </div>
+    <div id="gapTable"></div>
+  </section>
+
+  <section id="method" class="hidden"></section>
+</main>
+<footer id="foot"></footer>
+<div id="tip"></div>
+
+<script>document.write('<script src="data/status.js?t=' + Date.now() + '"><\/script>');</script>
+<script>
+// Live refresh status.  The app (its launcher, or the Refresh button via the small local server)
+// writes data/status.js while it downloads new data; this checks it every few seconds and
+// reloads the page once the refresh is done.
+const SERVED = location.protocol.startsWith("http");
+// The online version (GitHub) is rebuilt on a timetable by GitHub's computers, so there the button
+// checks for a newer version instead of starting a refresh.
+const CLOUD = !!(window.REFRESH_STATUS && window.REFRESH_STATUS.cloud);
+const ago = t => { const m = Math.max(0, Math.round((Date.now() - new Date(t).getTime()) / 60000));
+  return m < 1 ? "just now" : m < 60 ? `${m} minute${m > 1 ? "s" : ""} ago` : m < 2880 ? `${Math.round(m / 60)} hour${m >= 90 ? "s" : ""} ago` : `${Math.round(m / 1440)} days ago`; };
+async function checkCloud(tell) {
+  const bar = document.getElementById("refreshBar");
+  try {
+    const r = await fetch("data/status.js?t=" + Date.now(), { cache: "no-store" });
+    if (!r.ok) throw new Error(r.status);
+    const now = JSON.parse((await r.text()).replace(/^[^{]*/, "").replace(/;\s*$/, ""));
+    if (now.time !== window.REFRESH_STATUS.time) { location.reload(); return; }
+    if (tell) {
+      bar.className = "ok";
+      bar.textContent = `You have the latest data (updated ${ago(now.time)}). It updates by itself: about every 15 minutes around kick-offs, and every 3 hours or so the rest of the day.`;
+      setTimeout(() => { bar.className = ""; }, 9000);
+    }
+  } catch (e) {
+    if (tell) { bar.className = "problem"; bar.textContent = "Couldn't check for newer data. Is the phone or PC connected to the internet?"; }
+  }
+}
+function watchRefresh() {
+  const bar = document.getElementById("refreshBar"), btn = document.getElementById("refreshBtn");
+  bar.className = "running";
+  bar.innerHTML = "<span class=\"spin\"></span>Fetching the latest fixtures, results, odds and team news. This usually takes a minute or two (longer on a phone, and once a week when the model is refitted). The page will update itself. Meanwhile you're seeing the previous data.";
+  if (btn) { btn.disabled = true; btn.textContent = "Refreshing…"; }
+  const started = Date.now();
+  const timer = setInterval(() => {
+    const s = document.createElement("script");
+    s.src = "data/status.js?t=" + Date.now();
+    s.onload = () => {
+      s.remove();
+      const now = window.REFRESH_STATUS;
+      if (now && now.state !== "running") { clearInterval(timer); sessionStorage.setItem("feReloaded", "1"); location.reload(); }
+    };
+    s.onerror = () => s.remove();
+    document.head.appendChild(s);
+    if (Date.now() - started > 12 * 60000) {
+      clearInterval(timer);
+      bar.className = "problem";
+      bar.textContent = "The refresh is taking longer than expected, so you're seeing the previous data. " + (SERVED ? "Press Refresh to try again." : "Close and reopen the app to try again.");
+      if (btn) { btn.disabled = false; btn.textContent = "↻ Refresh"; }
+    }
+  }, 3000);
+}
+async function startRefresh() {
+  if (CLOUD) return checkCloud(true);
+  const bar = document.getElementById("refreshBar");
+  if (!SERVED) {
+    bar.className = "problem";
+    bar.textContent = "This window was opened directly from the file, so it can't refresh itself. Close it and open the app from its shortcut; the Refresh button will then work.";
+    return;
+  }
+  try {
+    const r = await fetch("/refresh", { method: "POST", headers: { "X-Football-Refresh": "1" } });
+    if (!r.ok) throw new Error(r.status);
+    watchRefresh();          // started now, or one was already under way: either way, wait for it
+  } catch (e) {
+    bar.className = "problem";
+    bar.textContent = "Couldn't start a refresh (the app's helper isn't running). Restart the PC, or double-click 'Set up app window' in the Football Estimates folder.";
+  }
+}
+document.getElementById("refreshBtn").addEventListener("click", startRefresh);
+(function () {
+  const bar = document.getElementById("refreshBar");
+  const S = window.REFRESH_STATUS;
+  if (!S) return;
+  const ageMin = (Date.now() - new Date(S.time).getTime()) / 60000;
+  if (CLOUD) {
+    document.getElementById("refreshBtn").title = "Check for newer data";
+    if (ageMin > 14 * 60) {
+      bar.className = "problem";
+      bar.textContent = `This data was last updated ${ago(S.time)}, which is longer than usual. The automatic refresh on GitHub may have stopped.`;
+    } else if (S.state === "partial") {
+      bar.className = "problem";
+      bar.textContent = S.message;
+    }
+    setInterval(() => { if (!document.hidden) checkCloud(false); }, 5 * 60000);
+    return;
+  }
+  if (S.state === "running" && ageMin < 15) {
+    watchRefresh();
+  } else if (SERVED && ageMin > 3 && !sessionStorage.getItem("feReloaded")) {
+    startRefresh();          // opening the app refreshes it (not after the page's own reload)
+  } else if (S.state === "running" || S.state === "failed" || S.state === "partial") {
+    bar.className = "problem";
+    bar.textContent = (S.state === "partial" ? S.message : "Couldn't fetch new data (perhaps no internet connection), so you're seeing the data from the last successful refresh.") ;
+  } else if (S.state === "done" && ageMin < 2) {
+    bar.className = "ok";
+    bar.textContent = "Data updated just now.";
+    setTimeout(() => { bar.className = ""; }, 6000);
+  }
+})();
+sessionStorage.removeItem("feReloaded");
+if (SERVED) {
+  // installed-app support (Edge "Install this site as an app")
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+  // opening the app again (Start menu, desktop) reuses this window and refreshes it
+  if ("launchQueue" in window) {
+    let first = true;
+    window.launchQueue.setConsumer(() => { if (first) { first = false; return; } staleRefresh(0); });
+  }
+  // coming back to the window after a while also refreshes it
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) staleRefresh(30); });
+}
+function staleRefresh(minutes) {
+  if (CLOUD) return checkCloud(false);
+  const S = window.REFRESH_STATUS;
+  const btn = document.getElementById("refreshBtn");
+  if (btn && btn.disabled) return;                                  // already refreshing
+  if (!S || (Date.now() - new Date(S.time).getTime()) / 60000 > Math.max(minutes, 3)) startRefresh();
+}
+</script>
+<script>document.write('<script src="data/football.js?t=' + Date.now() + '"><\/script>');</script>
+<script>
+"use strict";
+const D = window.FOOTBALL;
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const pct = p => (p * 100).toFixed(1) + "%";
+const odds = p => (1 / p).toFixed(2);
+const LEAGUES = [["E0","Premier League"],["E1","Championship"],["E2","League One"],["E3","League Two"]];
+const OUT = ["Home win","Draw","Away win"];
+
+if (!D) {
+  document.querySelector("main").innerHTML = "<div class='notice'>No data yet. " + (window.REFRESH_STATUS && window.REFRESH_STATUS.state === "running" ? "The first download is under way, so the page will fill in shortly." : "Open the app from its shortcut (or double-click <b>refresh.bat</b>), then reopen this page.") + "</div>";
+  throw new Error("no data");
+}
+
+// ---------- state
+const state = { day: "", leagues: new Set(LEAGUES.map(l => l[0])), w: 0.10, edge: 1, onlyFlags: false, showModel: true,
+                gapLeagues: new Set(LEAGUES.map(l => l[0])), gapSource: "model", gapMin: 0 };
+
+function blend(model, market, w) {
+  if (!market) return model;
+  const lg = model.map((m, i) => w * Math.log(Math.max(m, 1e-9)) + (1 - w) * Math.log(Math.max(market[i], 1e-9)));
+  const mx = Math.max(...lg), e = lg.map(v => Math.exp(v - mx)), s = e.reduce((a, b) => a + b, 0);
+  return e.map(v => v / s);
+}
+
+// ---------- dates
+const dayShort = iso => new Date(iso + "T12:00:00").toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
+const started = m => Date.now() >= Date.parse(m.ko_utc);
+const startedTag = m => started(m) ? ' <span class="started" title="This game has kicked off. The figures are the last ones from before kick-off.">started</span>' : "";
+
+// ---------- header
+$("#sub").textContent = `Premier League and EFL, ${dayShort(D.from)} to ${dayShort(D.to)} · data refreshed ${D.generated} · results up to ${D.last_result}`;
+
+const withOdds = D.odds_count, total = D.matches.length;
+if (withOdds) {
+  const live = D.odds_live || 0, fd = withOdds - live;
+  const parts = [];
+  if (live) parts.push(`${live} game${live > 1 ? "s" : ""} from The Odds API (about 20 UK bookmakers${D.odds_latest ? ", latest price change " + esc(D.odds_latest) : ""})`);
+  if (fd) parts.push(`${fd} from football-data.co.uk's snapshot`);
+  const left = D.odds_api_left != null ? ` Your free Odds API allowance has ${D.odds_api_left} requests left this month (one is used per league each time; the app fetches about every half hour just before kick-offs, every 6 hours on the day before, and daily for games further ahead).` : "";
+  document.getElementById("oddsInfo").innerHTML = `Bookmaker odds: ${parts.join("; ")}.${left}`;
+}
+if (D.lineups_enabled && total) {
+  document.getElementById("lineupInfo").innerHTML = `Line-ups: confirmed for ${D.lineups_confirmed} of ${total} games (marked <span class="xi">XI ✓</span>).
+    They appear about 40 minutes before kick-off: around 14:20 for 3pm games and 19:05 for 7:45pm games.
+    ${D.lineup_history_matches} past line-ups stored so far to judge who the regulars are (this grows by itself each day).`;
+}
+if (total && withOdds < total) {
+  $("#oddsNote").innerHTML = `<div class="notice"><b>Bookmaker odds ${withOdds ? "missing for " + (total - withOdds) + " of " + total + " games" : "not published yet"}.</b>
+   Bookmakers often price the lower leagues only a few days ahead, so games later in the week can be missing at first.
+   They are picked up automatically once published. Until then “Our estimate” is our model alone, which tested <i>less</i> accurate than the bookmakers.</div>`;
+}
+if (!total) {
+  $("#oddsNote").innerHTML = `<div class="notice">No Premier League or EFL fixtures were found for the next 7 days. There may be no league games (for example an international break or the summer), or the fixture download failed.</div>`;
+}
+
+// ---------- controls
+// one choice of day, shared by both tabs
+const daySels = [$("#daySel"), $("#gapDaySel")];
+daySels.forEach(s => {
+  s.innerHTML = `<option value="">All days (${D.matches.length} games)</option>` + D.days.map(d =>
+    `<option value="${d.iso}">${esc(d.label)} (${D.matches.filter(m => m.date === d.iso).length})</option>`).join("");
+  s.addEventListener("change", () => { state.day = s.value; daySels.forEach(x => { x.value = s.value; }); render(); renderGaps(); });
+});
+const boxes = $("#leagueBoxes");
+LEAGUES.forEach(([k, n]) => {
+  const c = D.matches.filter(m => m.lg === k).length;
+  const l = document.createElement("label");
+  l.innerHTML = `<input type="checkbox" checked data-lg="${k}"> ${n} (${c})`;
+  boxes.appendChild(l);
+});
+boxes.addEventListener("change", e => { const k = e.target.dataset.lg; e.target.checked ? state.leagues.add(k) : state.leagues.delete(k); render(); });
+$("#weight").addEventListener("input", e => { state.w = +e.target.value / 100; $("#weightVal").textContent = e.target.value + "%"; render(); renderGaps(); });
+$("#edge").addEventListener("input", e => { state.edge = Math.max(0, +e.target.value || 0); render(); });
+$("#onlyFlags").addEventListener("change", e => { state.onlyFlags = e.target.checked; render(); });
+$("#showModel").addEventListener("change", e => { state.showModel = e.target.checked; render(); });
+const gapBoxes = $("#gapLeagues");
+LEAGUES.forEach(([k, n]) => {
+  const l = document.createElement("label");
+  l.innerHTML = `<input type="checkbox" checked data-lg="${k}"> ${n}`;
+  gapBoxes.appendChild(l);
+});
+gapBoxes.addEventListener("change", e => { const k = e.target.dataset.lg; e.target.checked ? state.gapLeagues.add(k) : state.gapLeagues.delete(k); renderGaps(); });
+$("#gapSource").addEventListener("change", e => { state.gapSource = e.target.value; renderGaps(); });
+$("#gapMin").addEventListener("input", e => { state.gapMin = Math.max(0, +e.target.value || 0); renderGaps(); });
+document.querySelectorAll("nav button").forEach(b => b.addEventListener("click", () => {
+  document.querySelectorAll("nav button").forEach(x => x.classList.toggle("on", x === b));
+  ["games", "gaps", "method"].forEach(id => $("#" + id).classList.toggle("hidden", b.dataset.tab !== id));
+}));
+
+// ---------- biggest differences tab
+function renderGaps() {
+  const rows = [];
+  D.matches.forEach((m, idx) => {
+    if (!m.market || !state.gapLeagues.has(m.lg) || (state.day && m.date !== state.day)) return;
+    const ours = state.gapSource === "model" ? m.model : blend(m.model, m.market, state.w);
+    [0, 1, 2].forEach(i => {
+      const diff = (ours[i] - m.market[i]) * 100;
+      const pre = state.gapSource === "model" ? preModel(m) : preFinal(m);
+      if (diff > 0.05 && diff >= state.gapMin) rows.push({ m, idx, i, ours: ours[i], diff, pre: pre && pre[i] });
+    });
+  });
+  rows.sort((a, b) => b.diff - a.diff);
+  const what = state.gapSource === "model" ? "Our model alone" : `Our estimate (${Math.round(state.w * 100)}% model)`;
+  const tipKind = state.gapSource === "model" ? "model" : "final";
+  const outcome = (m, i) => i === 0 ? `${esc(m.home)} to win` : i === 1 ? "Draw" : `${esc(m.away)} to win`;
+  if (!rows.length) {
+    $("#gapTable").innerHTML = `<p class="nodata">${D.odds_count ? "No outcomes match the filters." : "No bookmaker odds yet, so there is nothing to compare."}</p>`;
+    return;
+  }
+  const bt = (D.backtest.flag_check.weights || []).find(w => w.w === 1);
+  const btLine = bt && bt.flags_5 && bt.return_5 != null
+    ? `<p class="small"><b>What happened in testing:</b> over ${D.backtest.test_from} to date, there were ${bt.flags_5.toLocaleString()} outcomes where our model alone was at least 5 points above the bookmakers.
+       £1 on each at the bookmakers' average odds would have returned about £${bt.return_5.toFixed(2)}, a loss of about ${Math.round((1 - bt.return_5) * 100)}p per £1.
+       ${bt.flags_2 && bt.return_2 != null ? `At 2 points or more (${bt.flags_2.toLocaleString()} outcomes): £${bt.return_2.toFixed(2)}.` : ""}</p>` : "";
+  if (PHONE()) {
+    $("#gapTable").innerHTML = btLine + rows.map((r, n) => `<div class="mcard"><div class="mhead">
+      <b>${n + 1}. ${outcome(r.m, r.i)}</b> <span class="good" style="float:right">+${r.diff.toFixed(1)} pts</span><br>
+      <span class="pos">${dayShort(r.m.date)}, ${esc(r.m.ko)}${startedTag(r.m)} · ${esc(r.m.home)} v ${esc(r.m.away)} · ${esc(r.m.league)}</span>${xiTag(r.m.lineup_h || r.m.lineup_a)}</div>
+      <table><tr><th>Bookmakers</th><th>${state.gapSource === "model" ? "Our model" : "Our estimate"}</th></tr><tr>
+      <td><span class="cell" data-tip="mkt" data-i="${r.idx}" data-o="${r.i}"><span class="o">${r.m.odds.avg[r.i].toFixed(2)}</span><span class="p">${pct(r.m.market[r.i])} fair</span></span></td>
+      <td><span class="cell" data-tip="${tipKind}" data-i="${r.idx}" data-o="${r.i}"><span class="o">${odds(r.ours)}</span><span class="p">${pct(r.ours)}${luChg(r.ours, r.pre)}</span></span></td>
+      </tr></table></div>`).join("") + `<p class="small" style="color:var(--muted)">${rows.length} outcomes listed.</p>`;
+    return;
+  }
+  $("#gapTable").innerHTML = btLine + `<table class="fx"><thead><tr>
+    <th>#</th><th>Kick-off</th><th style="text-align:left">Match</th><th style="text-align:left">Outcome</th>
+    <th class="grp">Bookmakers' average odds<br>(margin-free chance)</th><th class="grp">${what}<br>(its fair odds)</th><th class="grp">Difference<br>(points)</th>
+    </tr></thead><tbody>${rows.map((r, n) => `<tr>
+      <td class="ko">${n + 1}</td><td class="ko">${dayShort(r.m.date)}<br>${esc(r.m.ko)}${startedTag(r.m)}</td>
+      <td class="match"><span class="team">${esc(r.m.home)}</span> v <span class="team">${esc(r.m.away)}</span>${xiTag(r.m.lineup_h || r.m.lineup_a)}<br>
+        <span class="pos">${esc(r.m.league)}</span></td>
+      <td style="text-align:left"><b>${outcome(r.m, r.i)}</b></td>
+      <td class="grp"><span class="cell" data-tip="mkt" data-i="${r.idx}" data-o="${r.i}"><span class="o">${r.m.odds.avg[r.i].toFixed(2)}</span><span class="p">${pct(r.m.market[r.i])} fair</span></span></td>
+      <td class="grp"><span class="cell" data-tip="${tipKind}" data-i="${r.idx}" data-o="${r.i}"><span class="o">${odds(r.ours)}</span><span class="p">${pct(r.ours)}${luChg(r.ours, r.pre)}</span></span></td>
+      <td class="grp"><b>+${r.diff.toFixed(1)}</b></td></tr>`).join("")}</tbody></table>
+    <p class="small" style="color:var(--muted)">${rows.length} outcome${rows.length > 1 ? "s" : ""} listed. Every game appears at most twice, because the three chances in a game add up to 100 for both us and the bookmakers.</p>`;
+}
+
+// ---------- fixtures table
+function formHtml(s) { return `<span class="form">${[...(s || "")].map(c => `<span class="${c}">${c}</span>`).join("")}</span>`; }
+
+const PHONE = () => window.matchMedia("(max-width: 700px)").matches;
+const TOUCH = window.matchMedia("(hover: none)").matches;
+
+function render() {
+  const out = [];
+  const phone = PHONE();
+  D.days.forEach(day => {
+  if (state.day && state.day !== day.iso) return;
+  const before = out.length;
+  LEAGUES.forEach(([k, name]) => {
+    if (!state.leagues.has(k)) return;
+    let ms = D.matches.filter(m => m.lg === k && m.date === day.iso);
+    ms = ms.map(m => {
+      const fin = blend(m.model, m.market, state.w);
+      const flags = m.market ? fin.map((p, i) => (p - m.market[i]) * 100 >= state.edge && (p - m.market[i]) > 0.0005) : [false, false, false];
+      return { m, fin, flags };
+    });
+    if (state.onlyFlags) ms = ms.filter(x => x.flags.some(Boolean));
+    if (!ms.length) return;
+    if (phone) {
+      out.push(`<h2 class="league">${name}</h2>`);
+      ms.forEach(({ m, fin, flags }) => {
+        const idx = D.matches.indexOf(m);
+        const cell = (kind, i, o, p, extra, cls) => `<td><span class="cell${cls || ""}" data-tip="${kind}" data-i="${idx}" data-o="${i}"><span class="o">${o}</span><span class="p">${p}${extra || ""}</span></span></td>`;
+        const bk = m.odds ? [0, 1, 2].map(i => cell("mkt", i, m.odds.avg[i].toFixed(2), pct(m.market[i]))).join("")
+                          : '<td colspan="3"><span class="nodata">not yet published</span></td>';
+        const pmp = preModel(m), pfp = preFinal(m);
+        const md = [0, 1, 2].map(i => cell("model", i, odds(m.model[i]), pct(m.model[i]) + luChg(m.model[i], pmp && pmp[i]))).join("");
+        const fn = [0, 1, 2].map(i => cell("final", i, odds(fin[i]), pct(fin[i]) + luChg(fin[i], pfp && pfp[i]),
+          flags[i] ? ` <span class="badge">+${((fin[i] - m.market[i]) * 100).toFixed(1)}</span>` : "", flags[i] ? " flag" : "")).join("");
+        out.push(`<div class="mcard"><div class="mhead"><span class="ko">${esc(m.ko)}</span>${startedTag(m)}&nbsp;
+          <span class="team">${esc(m.home)}</span> <span class="pos">(${ord(m.pos_h)})</span>${xiTag(m.lineup_h)} v
+          <span class="team">${esc(m.away)}</span> <span class="pos">(${ord(m.pos_a)})</span>${xiTag(m.lineup_a)}<br>
+          ${formHtml(m.info.form_h)} <span class="pos">v</span> ${formHtml(m.info.form_a)}</div>
+          <table><tr><th class="rl"></th><th>Home</th><th>Draw</th><th>Away</th></tr>
+          <tr><td class="rl">Bookmakers</td>${bk}</tr>
+          ${state.showModel ? `<tr><td class="rl">Our model</td>${md}</tr>` : ""}
+          <tr><td class="rl">Our estimate</td>${fn}</tr></table></div>`);
+      });
+      return;
+    }
+    out.push(`<h2 class="league">${name}</h2><table class="fx"><thead><tr>
+      <th rowspan="2">Kick-off</th><th rowspan="2" style="text-align:left">Match (league position, last 6 results)</th>
+      <th colspan="3" class="grp">Bookmakers' average odds</th>
+      ${state.showModel ? '<th colspan="3" class="grp">Our model alone</th>' : ""}
+      <th colspan="3" class="grp">Our estimate (model + bookmakers)</th></tr><tr>
+      <th class="grp">Home</th><th>Draw</th><th>Away</th>
+      ${state.showModel ? '<th class="grp">Home</th><th>Draw</th><th>Away</th>' : ""}
+      <th class="grp">Home</th><th>Draw</th><th>Away</th></tr></thead><tbody>`);
+    ms.forEach(({ m, fin, flags }) => {
+      const idx = D.matches.indexOf(m);
+      const bk = [0, 1, 2].map(i => m.odds
+        ? `<td${i ? "" : ' class="grp"'}><span class="cell" data-tip="mkt" data-i="${idx}" data-o="${i}"><span class="o">${m.odds.avg[i].toFixed(2)}</span><span class="p">${pct(m.market[i])} fair</span></span></td>`
+        : `<td${i ? "" : ' class="grp"'}>${i === 1 ? '<span class="nodata">not yet published</span>' : ""}</td>`).join("");
+      const pmp = preModel(m), pfp = preFinal(m);
+      const md = state.showModel ? [0, 1, 2].map(i =>
+        `<td${i ? "" : ' class="grp"'}><span class="cell" data-tip="model" data-i="${idx}" data-o="${i}"><span class="o">${odds(m.model[i])}</span><span class="p">${pct(m.model[i])}${luChg(m.model[i], pmp && pmp[i])}</span></span></td>`).join("") : "";
+      const fn = [0, 1, 2].map(i =>
+        `<td${i ? "" : ' class="grp"'}><span class="cell${flags[i] ? " flag" : ""}" data-tip="final" data-i="${idx}" data-o="${i}"><span class="o">${odds(fin[i])}</span><span class="p">${pct(fin[i])}${luChg(fin[i], pfp && pfp[i])}${flags[i] ? ` <span class="badge">value? +${((fin[i] - m.market[i]) * 100).toFixed(1)}</span>` : ""}</span></span></td>`).join("");
+      out.push(`<tr><td class="ko">${esc(m.ko)}${startedTag(m)}</td>
+        <td class="match"><span class="team">${esc(m.home)}</span> <span class="pos">(${ord(m.pos_h)})</span> ${formHtml(m.info.form_h)}${xiTag(m.lineup_h)}<br>
+        <span class="team">${esc(m.away)}</span> <span class="pos">(${ord(m.pos_a)})</span> ${formHtml(m.info.form_a)}${xiTag(m.lineup_a)}</td>${bk}${md}${fn}</tr>`);
+    });
+    out.push("</tbody></table>");
+  });
+  if (out.length > before) out.splice(before, 0, `<h2 class="day">${esc(day.label)}</h2>`);
+  });
+  if (D.unmatched && D.unmatched.length) out.push(`<p class="nodata">Could not match team names for: ${D.unmatched.map(esc).join(", ")}</p>`);
+  $("#tables").innerHTML = out.join("") || (D.matches.length ? '<p class="nodata">No games match the filters.</p>' : "");
+}
+// Change since the line-ups were confirmed, in percentage points, e.g. "(+2.1)".
+function preModel(m) { return m.model_pre || null; }
+function preFinal(m) { return m.model_pre ? blend(m.model_pre, m.market, state.w) : null; }
+function luChg(now, pre) {
+  if (pre == null) return "";
+  const d = (now - pre) * 100, r = Math.round(d * 10) / 10;
+  const cls = r > 0 ? "up" : r < 0 ? "down" : "same";
+  const txt = r === 0 ? "±0" : (r > 0 ? "+" : "−") + Math.abs(r).toFixed(1);
+  return ` <span class="luchg ${cls}" title="Change from the confirmed line-ups: before them our figure was ${pct(pre)}">(${txt})</span>`;
+}
+// How important a player is to the line-up, out of 10, from their worth in rating points:
+// an ever-present starter scores 8; goals and assists (Premier League only) push it up to 10.
+function impBadge(a) {
+  if (a.worth == null) return "";
+  const s = Math.min(10, Math.round(a.worth / 12 * 8));
+  const [cls, word] = s >= 8 ? ["key", "key player"] : s >= 5 ? ["reg", "regular"] : s >= 3 ? ["rot", "rotation"] : ["fri", "fringe"];
+  return `<span class="imp ${cls}" title="Importance to the line-up: ${s}/10 (${word}). Worth ${a.worth} rating points when playing.">${s}/10 ${word}</span>`;
+}
+// Results with and without a player (from the stored line-ups), shown under each player.
+function wwyLine(a) {
+  const w = a.wwy;
+  if (!w) return "";
+  const rec = r => `W${r[0]} D${r[1]} L${r[2]}`;
+  let s = `With them ${rec(w.rec_with)} (${w.n_with})`;
+  if (!w.n_without) s += " · no games without them yet";
+  else {
+    s += ` · without ${rec(w.rec_without)} (${w.n_without})`;
+    if (w.diff_xg != null) {
+      const rel = w.se_xg > 0.6 ? "far too few games to tell" : w.se_xg > 0.35 ? "very uncertain" : w.se_xg > 0.2 ? "uncertain" : "fairly reliable";
+      s += ` · xG ${Math.abs(w.diff_xg).toFixed(2)} a game ${w.diff_xg >= 0 ? "better" : "worse"} with them, allowing for opponents (±${w.se_xg.toFixed(2)}: ${rel}`
+        + (w.say >= 0.01 ? `; counts for ${Math.round(w.say * 100)}% of their worth)` : ")");
+    }
+  }
+  return `<br><span class="wwy">&nbsp;&nbsp;↳ ${s}</span>`;
+}
+function xiTag(lu) { return lu ? ' <span class="xi" title="Line-up confirmed. Hover over our model\'s odds for details.">XI ✓</span>' : ""; }
+function ord(n) { if (!n) return "?"; const s = ["th","st","nd","rd"], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); }
+
+// ---------- hover breakdowns
+const tip = $("#tip");
+function showTipFor(c) {
+  const m = D.matches[+c.dataset.i], o = +c.dataset.o;
+  tip.innerHTML = '<div class="tipclose">Close ✕</div>' +
+    (c.dataset.tip === "mkt" ? tipMarket(m, o) : c.dataset.tip === "model" ? tipModel(m, o) : tipFinal(m, o));
+  tip.style.display = "block";
+  tip.scrollTop = 0;
+}
+if (TOUCH) {
+  document.addEventListener("click", e => {
+    if (e.target.closest(".tipclose")) { tip.style.display = "none"; return; }
+    if (e.target.closest("#tip")) return;
+    const td = e.target.closest("td");
+    const c = e.target.closest(".cell") || (td && td.querySelector(".cell"));
+    if (c) { showTipFor(c); if (!PHONE()) { tip.style.left = "8px"; tip.style.top = "8px"; } }
+    else tip.style.display = "none";
+  });
+  document.querySelectorAll(".small").forEach(el => { el.innerHTML = el.innerHTML.replace(/Hover over/g, "Tap"); });
+}
+window.matchMedia("(max-width: 700px)").addEventListener("change", () => { render(); renderGaps(); });
+document.addEventListener("mouseover", e => {
+  if (TOUCH) return;
+  const c = e.target.closest(".cell");
+  if (!c) { tip.style.display = "none"; return; }
+  const m = D.matches[+c.dataset.i], o = +c.dataset.o;
+  tip.innerHTML = c.dataset.tip === "mkt" ? tipMarket(m, o) : c.dataset.tip === "model" ? tipModel(m, o) : tipFinal(m, o);
+  tip.className = c.dataset.tip === "model" ? "wide" : "";
+  tip.style.display = "block";
+  tip.style.zoom = ""; tip.style.maxHeight = "";
+  if (tip.scrollHeight > innerHeight - 16) tip.classList.add("tight");
+  // still too tall for this window: shrink the whole popup to fit (down to 65%; below that the mouse wheel scrolls it)
+  if (tip.scrollHeight > innerHeight - 16) {
+    const z = Math.max(0.65, (innerHeight - 16) / (tip.scrollHeight + 12));
+    tip.style.zoom = z.toFixed(3);
+    tip.style.maxHeight = ((innerHeight - 16) / z) + "px";   // the height limit is measured before shrinking
+  }
+  tip.scrollTop = 0;
+  place(e);
+});
+document.addEventListener("wheel", e => {
+  if (TOUCH || tip.style.display !== "block" || tip.scrollHeight <= tip.clientHeight) return;
+  tip.scrollTop += e.deltaY;
+  e.preventDefault();
+}, { passive: false });
+document.addEventListener("mousemove", e => { if (tip.style.display === "block") place(e); });
+function place(e) {
+  const r = tip.getBoundingClientRect(), pad = 14;
+  let x = e.clientX + pad, y = e.clientY + pad;
+  if (x + r.width > innerWidth - 8) x = e.clientX - r.width - pad;
+  if (x < 8) x = Math.max(8, Math.min(innerWidth - r.width - 8, e.clientX - r.width / 2));
+  if (y + r.height > innerHeight - 8) y = Math.max(8, innerHeight - r.height - 8);
+  tip.style.left = Math.max(8, x) + "px"; tip.style.top = y + "px";
+}
+
+function tipMarket(m, o) {
+  const b = m.odds;
+  return `<h4>${esc(m.home)} v ${esc(m.away)}: ${OUT[o]}, bookmakers</h4>
+  <table><tr><th></th><th>Home</th><th>Draw</th><th>Away</th></tr>
+  <tr><td>Average odds</td>${b.avg.map(v => `<td>${v.toFixed(2)}</td>`).join("")}</tr>
+  <tr><td>Best single price</td>${b.best.map(v => `<td>${v ? v.toFixed(2) : "–"}</td>`).join("")}</tr>
+  ${b.b365 && b.b365[0] ? `<tr><td>Bet365</td>${b.b365.map(v => `<td>${v ? v.toFixed(2) : "–"}</td>`).join("")}</tr>` : ""}
+  <tr><td>Chance the odds imply</td>${b.avg.map(v => `<td>${pct(1 / v)}</td>`).join("")}</tr>
+  <tr><td><b>Margin-free chance</b></td>${m.market.map(v => `<td><b>${pct(v)}</b></td>`).join("")}</tr></table>
+  <div class="small">The three implied chances add up to ${pct(1 + m.margin)}. The extra ${pct(m.margin)} is the bookmakers' margin.
+  We remove it with the “power” method, which takes slightly more off long shots, where bookmakers build in more margin.
+  Source: ${esc(b.source)}. Odds were captured when the source last updated and may have moved since.</div>`;
+}
+
+function tipModel(m, o) {
+  const key = o === 0 ? "home_pct" : o === 2 ? "away_pct" : null;
+  const rows = m.parts.map(p => {
+    const eff = key ? p[key] : -(p.home_pct + p.away_pct);
+    const cls = eff > 0.05 ? "plus" : eff < -0.05 ? "minus" : "";
+    return `<tr><td>${esc(p.label)}</td><td>${detail(m, p.key)}</td><td>${p.rating_pts > 0 ? "+" : ""}${p.rating_pts}</td><td class="${cls}">${eff > 0 ? "+" : ""}${eff.toFixed(1)}</td></tr>`;
+  }).join("");
+  const abs = (list, team, lu, nhist) => {
+    let head = `<b>${esc(team)}</b>: `;
+    if (lu) head += `<i>${esc(lu.note)}</i> <span class="xilist">Starting XI: ${lu.xi.map(esc).join(", ")}.</span><br>`;
+    else if (D.lineups_enabled) head += `<i>Line-up not out yet (appears about 40 minutes before kick-off). ${nhist} earlier line-ups stored. Until then, injury news is used.</i> `;
+    if (!list.length) return head + (lu && lu.n_hist >= 3 ? "No changes from the usual line-up worth more than ±0.5 points." :
+      m.lg === "E0" ? "None flagged." : "No free injury news for this league (you can add some in manual_absences.csv).");
+    return head + list.map(a =>
+      `${impBadge(a)}${esc(a.player)} (${a.pos ? esc(a.pos) + ", " : ""}${a.type}${a.share != null ? (a.basis === "starts" ? "" : ", plays " + Math.round(a.share * 100) + "% of minutes") : ""}, ${a.points > 0 ? "+" : ""}${a.points} pts: ${esc(a.why)})${wwyLine(a)}`).join("<br>");
+  };
+  const luLine = m.model_pre ? `<div class="small" style="margin-bottom:6px"><b>Effect of the confirmed line-ups:</b> before them (using injury news) our model gave
+    home ${pct(m.model_pre[0])}, draw ${pct(m.model_pre[1])}, away ${pct(m.model_pre[2])}; now home ${pct(m.model[0])}${luChg(m.model[0], m.model_pre[0])},
+    draw ${pct(m.model[1])}${luChg(m.model[1], m.model_pre[1])}, away ${pct(m.model[2])}${luChg(m.model[2], m.model_pre[2])}.</div>` : "";
+  return `<h4>${esc(m.home)} v ${esc(m.away)}: ${OUT[o]}, our model alone = ${pct(m.model[o])} (odds ${odds(m.model[o])})</h4>${luLine}
+  <div class="tipgrid"><div>
+  <table><tr><th>Ingredient</th><th>What we measured</th><th>Rating pts<br>(+ helps home)</th><th>Change to ${OUT[o].toLowerCase()}<br>(% points)</th></tr>${rows}</table>
+  <div class="small">Each row shows how much that ingredient moves the chances, compared with leaving it out. Rows overlap a little, so they don't add up exactly.
+  “Rating pts” use the Elo scale (100 ≈ a clearly stronger team). Home advantage is built into the starting point.</div>
+  <div class="small" style="margin-top:6px"><b>Managers.</b> ${esc(m.home)}: ${esc(m.manager_h)}<br>${esc(m.away)}: ${esc(m.manager_a)}</div>
+  </div><div class="side team1">
+  <div class="small"><b>Line-ups, absences and returns</b> (weighted by how often each player plays; Premier League also by goals and assists)</div>
+  <div class="small">${abs(m.absent_h, m.home, m.lineup_h, m.lineup_hist_h)}</div>
+  </div><div class="side team2">
+  <div class="small">${abs(m.absent_a, m.away, m.lineup_a, m.lineup_hist_a)}</div>
+  </div></div>`;
+}
+
+function detail(m, k) {
+  const i = m.info, r = m.raw;
+  switch (k) {
+    case "elo": return `${i.elo_h} v ${i.elo_a}`;
+    case "xg": return `${fmt(i.xg_h)} v ${fmt(i.xg_a)} per game (${m.xg_source})`;
+    case "venue": return `home pts/game at home ${i.home_ppg ?? "–"} v away pts/game away ${i.away_ppg ?? "–"}`;
+    case "rest": return `${i.rest_h} v ${i.rest_a} days (league games only)`;
+    case "travel": return i.km != null ? `${i.km} km` : "unknown";
+    case "h2h": return i.h2h_n ? `${i.h2h_n} meeting${i.h2h_n > 1 ? "s" : ""} in 4 yrs, avg goal diff ${fmt(r.h2h)} (shrunk)` : "no recent meetings";
+    case "promo": return (i.promo_h || i.promo_a) ? `${i.promo_h > 0 ? "home promoted" : i.promo_h < 0 ? "home relegated" : ""} ${i.promo_a > 0 ? "away promoted" : i.promo_a < 0 ? "away relegated" : ""}`.trim() + " (fades by mid-season)" : "neither (or past mid-season)";
+    case "settled": return (i.settled_h || i.settled_a) ? `${i.settled_h ? m.home + " " : ""}${i.settled_a ? m.away + " " : ""}safe and out of contention` : "only applies in last 10 games";
+    case "manager": return "see below";
+    case "absences": return "see below";
+  }
+  return "";
+}
+const fmt = v => (v > 0 ? "+" : "") + (+v).toFixed(2);
+
+function tipFinal(m, o) {
+  const fin = blend(m.model, m.market, state.w);
+  if (!m.market) return `<h4>${esc(m.home)} v ${esc(m.away)}: ${OUT[o]}</h4><div class="small">No bookmaker odds yet, so this is our model alone: ${pct(m.model[o])}.</div>`;
+  const diff = (fin[o] - m.market[o]) * 100;
+  const pf = preFinal(m);
+  const luLine = pf ? `<div class="small" style="margin-bottom:6px"><b>Effect of the confirmed line-ups on our model's part:</b> before them this was ${pct(pf[o])}, now ${pct(fin[o])}${luChg(fin[o], pf[o])}.
+    (Bookmakers' odds also move when line-ups come out. That's not counted here, to show only what our model changed.)</div>` : "";
+  return `<h4>${esc(m.home)} v ${esc(m.away)}: ${OUT[o]}, our estimate ${pct(fin[o])} (odds ${odds(fin[o])})</h4>${luLine}
+  <table><tr><th></th><th>Home</th><th>Draw</th><th>Away</th></tr>
+  <tr><td>Bookmakers, margin-free</td>${m.market.map(v => `<td>${pct(v)}</td>`).join("")}</tr>
+  <tr><td>Our model alone</td>${m.model.map(v => `<td>${pct(v)}</td>`).join("")}</tr>
+  <tr><td><b>Our estimate</b> (${Math.round((1 - state.w) * 100)}% bookmakers, ${Math.round(state.w * 100)}% model)</td>${fin.map(v => `<td><b>${pct(v)}</b></td>`).join("")}</tr></table>
+  <div class="small">The bookmakers' odds act as the starting point (the “prior”). Our model nudges them by the share you set with the slider.
+  Here our estimate is ${diff >= 0 ? "higher" : "lower"} than the bookmakers' by ${Math.abs(diff).toFixed(1)} percentage points.
+  In back-testing, flags like this did <b>not</b> reliably pick winners. See the second tab.
+  Hover over the “Our model alone” column to see why the model disagrees.</div>`;
+}
+
+// ---------- method & back-test tab
+function everyWhere(B) {
+  const parts = LEAGUES.map(l => B.results[l[0]]).concat(Object.values(B.by_season)).filter(r => r && r.market);
+  const worse = parts.filter(r => r.model.logloss > r.market.logloss).length;
+  return worse === parts.length ? ", in every league and every season" : ` in most leagues and seasons (${worse} of ${parts.length})`;
+}
+function liveRecord() {
+  const R = D.live_record || {n: 0, rows: [], scales: {}};
+  const intro = `<p>Every time the app refreshes before kick-off, it saves its estimate for each game in the next 7 days, with the bookmakers' odds at that moment.
+  Each refresh replaces the earlier estimate until kick-off; after that it never changes. Once the results are in, it scores them here.
+  This is the only honest test of the parts the back-test can't cover: confirmed line-ups, injury news and manager changes.
+  Saved so far for the coming 7 days: ${D.journal_saved_this_week || 0} games.</p>`;
+  if (!R.n) return `<div class="card"><h3>Live record (saved estimates)</h3>${intro}
+    <p><b>No results to score yet.</b> Saved games are scored once their results are published (usually within a day or two).
+    Expect it to take a full season (around 2,000 games) before the numbers say much.</p></div>`;
+  const rows = R.rows.map(r => `<tr><td>${esc(r.label)}</td><td>${r.n}</td><td>${r.logloss.toFixed(4)}</td><td>${r.brier.toFixed(4)}</td></tr>`).join("");
+  const sc = Object.values(R.scales).map(s => `<tr><td>${esc(s.label)}</td><td>${s.n}</td>
+    <td>${s.best_fit === null ? "too few games (need 20)" : s.best_fit.toFixed(1)}</td><td>${Math.round(s.say * 100)}%</td><td>${s.used.toFixed(2)}</td></tr>`).join("");
+  return `<div class="card"><h3>Live record (saved estimates)</h3>${intro}
+  <p>${R.n.toLocaleString()} games scored, ${R.first} to ${R.last}. Lower is better for both measures.
+  With fewer than about 1,000 games, differences in the second decimal place are mostly luck.</p>
+  <table><tr><th>Estimate</th><th>Games</th><th>Log-loss</th><th>Brier</th></tr>${rows}</table>
+  <p><b>How big should the untested adjustments be?</b> 1.0 means as designed, 0 means they don't help, and 2 means they should be twice as big.
+  The evidence's best fit only gets a say as games build up: a quarter at about 130 games with that adjustment, half at 400, and so on.
+  Until then, the size used stays close to 1.0. These sizes are applied to this week's estimates.</p>
+  <table><tr><th>Adjustment</th><th>Games where it applied</th><th>Best fit so far</th><th>Say</th><th>Size used now</th></tr>${sc}</table></div>`;
+}
+
+function methodTab() {
+  const B = D.backtest, R = B.results;
+  const row = (lbl, s, ref) => s ? `<tr><td>${lbl}</td><td>${s.logloss.toFixed(4)}</td><td>${s.brier.toFixed(4)}</td><td>${ref ? diffTxt(s.logloss - ref.logloss) : ""}</td></tr>` : "";
+  const diffTxt = d => `<span class="${d < 0 ? "good" : d > 0 ? "bad" : ""}">${d > 0 ? "+" : ""}${d.toFixed(4)}</span>`;
+  const t = (r) => `<table><tr><th>Forecast</th><th>Log-loss</th><th>Brier</th><th>vs bookmakers</th></tr>
+    ${row("Know-nothing baseline (league average home/draw/away rates)", r.baseline, r.market)}
+    ${row("Our model alone", r.model, r.market)}
+    ${row("Bookmakers' average odds (when football-data captures them, usually a day or so before)", r.market, r.market)}
+    ${row(`Our estimate at the default ${Math.round(B.wm * 100)}% model say`, r.blend, r.market)}
+    ${row("Bookmakers' closing odds (just before kick-off; not available in advance)", r.closing, r.market)}</table>`;
+  const lg = LEAGUES.map(([k, n]) => R[k] ? `<tr><td>${n}</td><td>${R[k].market.n}</td><td>${R[k].model.logloss.toFixed(4)}</td><td>${R[k].market.logloss.toFixed(4)}</td><td>${R[k].blend.logloss.toFixed(4)}</td></tr>` : "").join("");
+  const se = Object.entries(B.by_season).map(([s, r]) => r.market ? `<tr><td>${s}</td><td>${r.market.n}</td><td>${r.model.logloss.toFixed(4)}</td><td>${r.market.logloss.toFixed(4)}</td><td>${r.blend.logloss.toFixed(4)}</td></tr>` : "").join("");
+  const W = B.flag_check.weights;
+  const wt = W.map(w => `<tr><td>${Math.round(w.w * 100)}%</td><td>${w.logloss.toFixed(4)}</td>
+     <td>${w.flags_1}</td><td>${w.hit_1 != null ? pct(w.hit_1) : "–"}</td><td>${w.mkt_expected_1 != null ? pct(w.mkt_expected_1) : "–"}</td><td>${w.return_1 != null ? w.return_1.toFixed(3) : "–"}</td>
+     <td>${w.flags_2}</td><td>${w.return_2 != null ? w.return_2.toFixed(3) : "–"}</td></tr>`).join("");
+  const coefs = B.coefs.map(c => {
+    const clear = c.se && Math.abs(c.weight) > 2 * c.se;
+    return `<tr><td>${esc(c.label)}</td><td>${c.weight.toFixed(3)}</td><td>±${(2 * c.se).toFixed(3)}</td><td>${clear ? '<span class="good">yes</span>' : "no, could be zero"}</td></tr>`;
+  }).join("");
+  const cal = B.calibration.map(c => `<tr><td>${c.band}</td><td>${c.n}</td><td>${pct(c.predicted)}</td><td>${pct(c.happened)}</td></tr>`).join("");
+  const m = R.all;
+  return `
+  <div class="card"><h3>The short version</h3>
+  <p>For every Premier League and EFL league game in the next 7 days, the page shows three things: the bookmakers' average odds,
+  our own model's odds, and “our estimate”, which starts from the bookmakers and lets our model nudge it a little.
+  Hover over any number to see where it comes from.</p>
+  <p><b>The honest headline:</b> tested on ${m.market.n.toLocaleString()} matches from ${B.test_from} onwards (matches the model never saw while being built),
+  the bookmakers' odds were more accurate than our model on its own${everyWhere(B)}.
+  Mixing in our model did not measurably improve on the bookmakers. The best-fitting say for our model on the training seasons was
+  ${Math.round(B.flag_check.best_fit_weight * 100)}%. That is normal: betting markets pool a great deal of information, including injury and team news we can't get for free.
+  So treat our model as an explanation of <i>why</i> a game might be priced as it is, not as a way to beat the odds.</p></div>
+
+  <div class="card"><h3>How accurate? Back-test, ${B.test_from} to date (all four leagues)</h3>
+  ${t(m)}
+  <p class="small">Lower is better for both scores. <b>Log-loss</b> punishes confident wrong forecasts heavily. <b>Brier</b> is the average squared
+  error across home/draw/away. Differences look tiny, but in football forecasting 0.01 of log-loss is a big gap. The bookmakers' closing odds
+  are the gold standard: they include late team news.</p>
+  <table><tr><th>League</th><th>Matches</th><th>Our model</th><th>Bookmakers</th><th>Our estimate (${Math.round(B.wm * 100)}%)</th></tr>${lg}</table>
+  <table><tr><th>Season</th><th>Matches</th><th>Our model</th><th>Bookmakers</th><th>Our estimate</th></tr>${se}</table>
+  <p class="small">(log-loss in both tables)</p></div>
+
+  <div class="card"><h3>Do the “value” flags mean anything?</h3>
+  <p>For each setting of the slider, this table shows how often flagged outcomes happened, compared with how often the bookmakers' margin-free odds
+  said they would. It also shows what a flat £1 on every flagged outcome at the <i>average</i> odds would have returned per £1 over the test seasons.
+  This is a test of the flags, not a suggestion to bet. For comparison, £1 on <i>every</i> outcome returned £${B.flag_check.all_return_per_unit.toFixed(3)}
+  (the bookmakers' margin).</p>
+  <table><tr><th>Model say</th><th>Log-loss</th><th>Flags (≥1 pt)</th><th>Flagged outcome happened</th><th>Bookmakers expected</th><th>Return per £1 (≥1 pt)</th><th>Flags (≥2 pts)</th><th>Return per £1 (≥2 pts)</th></tr>${wt}</table>
+  <p class="small">Any return below £1.00 is a loss. A handful of flags with a higher return is luck, not evidence. In plain terms, the flags did not find a reliable edge.</p></div>
+
+  <div class="card"><h3>What goes into our model</h3>
+  <ol>
+   <li><b>Team strength (Elo rating).</b> Every team gets a rating that goes up after good results and down after bad ones, more for bigger wins.
+   It is built from every league match since 2014-15. Between seasons, ratings drift 20% back towards average. Each league has its own level, and promoted or relegated teams move across.</li>
+   <li><b>Recent form, measured by expected goals (xG).</b> The average xG difference over the last 6 games. xG measures the quality of chances, which predicts future results better than goals do.
+   For 2026-27, football-data.co.uk provides real xG for all four leagues. Earlier seasons only have shots, so we estimate xG as
+   ${D.xg_proxy[0]} per shot on target + ${D.xg_proxy[1]} per other shot, fitted on this season's real xG.</li>
+   <li><b>Home form vs away form.</b> The home side's points per game in its last 5 home games, against the away side's in its last 5 away games.</li>
+   <li><b>Rest days.</b> Days since each side's last league game, capped at 2–10. For games later in the week, this counts any game they play before then. Cup games aren't in the free data, so congestion from cups is missed.</li>
+   <li><b>Travel.</b> Straight-line distance between the two grounds.</li>
+   <li><b>Head-to-head.</b> Average goal difference in up to 4 league meetings in the last 4 years, shrunk towards zero and given extra caution (lightly weighted).</li>
+   <li><b>Promoted / relegated sides.</b> A correction that fades out by mid-season.</li>
+   <li><b>Late-season motivation.</b> In the last 10 games, a team that can no longer reach the top places nor drop into the relegation places counts as “nothing to play for”.</li>
+   <li><b>Manager changes</b> (not back-tested, as there's no free history). A permanent manager appointed mid-season gets +10 rating points, fading to 0 over 8 league games.
+   Interim managers and pre-season appointments get nothing. Research suggests most of the famous “new manager bounce” is just a team's luck returning to normal, which the ratings already expect. Time in post is shown for information.</li>
+   <li><b>Injuries, suspensions and returning players</b> (not back-tested). Premier League only, from the Fantasy Premier League feed. Each player's worth = 12 rating points ×
+   share of minutes played × (1 + 2 × share of the team's goals+assists). A regular starter is worth about 10–12 points, a key scorer up to about 20.
+   That is multiplied by the chance the player misses out. Long-term absentees (flagged over 4 weeks ago) count half, because recent results already reflect their absence.
+   Players flagged in the last 5 weeks who are now fit count as “returning” at half their worth. This only builds up as the daily refresh keeps a history.
+   Team total capped at 80 points.</li>
+   <li><b>Confirmed line-ups</b> (not back-tested), all four leagues, from Highlightly. Once a team's line-up is out (about 40 minutes before kick-off), it replaces the injury news for that team.
+   Our team-strength and form ingredients come from results, so they already include whoever played in those games. So the line-up is compared with who actually played in the games behind them.
+   For each player: <b>effect = worth × (today − already included)</b>.
+   <i>Today</i> is 1 if they start, 0.3 if they're on the bench (they often come on) and 0 if they're not in the squad.
+   <i>Already included</i> is how much of the time they were in the side behind our ratings: half from the last 6 games (the form ingredient) and half from the last 20 (team strength has a long memory).
+   So a regular who played every recent game and is missing costs nearly their full worth. One already out for a few games costs less, because the results already show the team without them.
+   A player back after a long absence gets nearly full credit; one back after missing just one or two games gets only a little. Changes across the whole line-up are added together, so swapping one regular for another nets out.
+   <i>Worth</i> = 12 rating points × how often they start when they're in the squad (games missed through injury don't count against them), Premier League: × (1 + 2 × share of the team's goals+assists). There's no free goals data for the EFL.
+   In the hover, each player has an <b>importance</b> badge out of 10, taken from their worth: 8 = an ever-present starter, up to 10 with goals and assists (Premier League only, so EFL players top out at 8).
+   8–10 key player, 5–7 regular, 3–4 rotation, 0–2 fringe.
+   Under each player, the hover also shows the team's results in games they started and in games they didn't, and the same comparison in expected goals, allowing for opponents and home advantage.
+   A run of wins with a player who never missed a game says nothing about them in particular: the team's strength and form already include those results, shared with ten teammates. The evidence comes only from the difference between games with and without them.
+   That difference counts towards their worth in proportion to how precise it is, so with only a few games without them it has almost no effect.
+   It is only as exact as the stored line-ups. Where some recent games' line-ups aren't stored yet, it uses those that are, and the hover says how many.
+   <br><b>With/without check.</b> For each missing or returning player, we also compare how the team performed in games they started with games they didn't.
+   We use expected goals rather than results, allowing for opponent strength and home advantage. This is shown in the hover.
+   One game's expected-goals difference varies by about ±1.1, and regulars miss only a few games, so this figure is extremely uncertain.
+   Often it's ± 100–200 rating points, against a typical worth of about 10.
+   It is combined with the starts-based worth by precision weighting, the standard way to combine two estimates: each counts in proportion to how precise it is.
+   In practice it gets a tiny say, usually under 1%, which grows only slowly as the season goes on. Showing it is still useful, because it tells you how little a team's results with or without one player can prove.
+   It needs at least 3 stored line-ups for the team. These build up automatically, most recent first, and reach back to the start of the season within 2–3 weeks. Bookmakers react to line-ups within minutes, so this mostly explains why odds move; it isn't an edge.</li>
+  </ol>
+  <p>Ingredients 1 to 8 are combined with an <b>ordered logistic model</b>, a standard method for home/draw/away results. To measure its accuracy honestly, it was fitted on ${B.n_train.toLocaleString()} matches from ${B.train_seasons} and tested on the seasons after that.
+  For this week's estimates it is then refitted on all ${(D.seasons.n_prod || 0).toLocaleString()} completed-season matches from ${D.seasons.prod}, and the weights below come from that fit.
+  Every summer both windows move forward a season automatically, so the model keeps learning from new seasons. It uses at most the 12 most recent seasons, so old football gradually drops out.
+  The fitted weights are below. “Clear effect?” asks whether the weight is more than twice its uncertainty. Several ingredients you might expect to matter turned out to add little once team strength and xG form are known.
+  That's a finding, not a bug.</p>
+  <table><tr><th>Ingredient</th><th>Weight</th><th>Uncertainty (95%)</th><th>Clear effect?</th></tr>${coefs}</table>
+  <p class="small">Scales: strength per 100 Elo points, xG per goal per game, form per point per game, rest per 3 days, travel per 200 km, head-to-head per goal.
+  A negative travel or home-form weight would be surprising. Where it happens, it is within the uncertainty, i.e. no real effect either way.</p></div>
+
+  ${liveRecord()}
+
+  <div class="card"><h3>Ideas we tested that didn't help (December 2026)</h3>
+   <p class="small">Each was fitted on the training seasons and judged on about 4,900 test games (2023-24 onwards), the same way as the main back-test. All three changed accuracy by less than 0.001 in log-loss, which is too small to matter, so none was added.</p>
+   <ul class="small">
+    <li><b>A sharper bookmaker as the starting point.</b> Pinnacle's odds (log-loss 1.0175) were no more accurate than the average of the UK bookmakers (1.0174); Bet365 alone was slightly worse (1.0182). The average stays.</li>
+    <li><b>A different say for our model in each league.</b> The best say fitted on the training seasons (0 to 0.03 in each league) didn't match what would have worked best in the test seasons (0 to 0.20), so the "best" figures were mostly chance. The overall gain was 0.0001. The single setting stays.</li>
+    <li><b>A draw correction for low- or high-scoring teams.</b> Draw rates were already close to right (for example, 26.7% predicted vs 25.8% actual for low-scoring sides), and the fitted correction made the test slightly worse (1.0178 vs 1.0175).</li>
+   </ul>
+   <p class="small">The online version refreshes itself about every 15 minutes around kick-offs, so the saved estimates usually include the confirmed line-ups.</p>
+  </div>
+
+  <div class="card"><h3>Is it well calibrated?</h3>
+  <p>When our estimate (at ${Math.round(B.wm * 100)}%) said an outcome had a given chance, how often did it happen? (Test seasons, all outcomes.)</p>
+  <table><tr><th>Estimated chance</th><th>Outcomes</th><th>Average estimate</th><th>Actually happened</th></tr>${cal}</table></div>
+
+  <div class="card"><h3>Where the data comes from (all free)</h3>
+  <table><tr><th>Source</th><th>What we use</th><th>Gaps</th></tr>
+  <tr><td>football-data.co.uk</td><td>All results since 2014-15, shots, xG (2026-27 only), average/best bookmaker odds for past games, and upcoming odds (fixtures.csv)</td><td>Upcoming odds usually appear a day or so before the games. Odds are a snapshot, not live. Results usually update twice a week.</td></tr>
+  <tr><td>fixturedownload.com</td><td>Fixture list and kick-off times, all four leagues</td><td>TV rescheduling can lag. Postponements aren't flagged.</td></tr>
+  <tr><td>Wikipedia (official API)</td><td>“Managerial changes” tables for this season and last</td><td>Volunteer-edited. Can lag a day or so. Managers appointed before last season show as “no change”.</td></tr>
+  <tr><td>Highlightly (your free key)</td><td>Starting line-ups and substitutes for all four leagues, today's and recent past games</td><td>100 requests a day (one per match line-up). Line-ups appear about 40 minutes before kick-off. Past line-ups are added gradually so the matchday allowance is kept free.</td></tr>
+  <tr><td>Fantasy Premier League (public feed)</td><td>Premier League injuries, suspensions, doubts (% chance), minutes, starts, goals, assists</td><td>Unofficial. Premier League only. Updated by the FPL team, usually after press conferences.</td></tr>
+  <tr><td><i>Not available free</i></td><td colspan="2">Injury and suspension news for the Championship, League One and League Two before line-ups are announced. There's no free structured feed. Paid services (e.g. API-Football, Sportmonks) have some.
+  You can add any you know about in <b>manual_absences.csv</b>. Also not free: confirmed line-ups, live odds, cup fixtures in a usable form, xG for past seasons, weather, referee data.</td></tr>
+  <tr><td>The Odds API (your free key)</td><td>Up-to-date odds from about 20 UK bookmakers (betting exchanges left out), used in preference to football-data.co.uk's snapshot</td><td>500 requests a month; each league fetched uses 1. Fetched about every half hour from 80 minutes before a kick-off, every 6 hours within a day of one, and daily for games further ahead. Never fetched for a game that has kicked off, so prices shown are always pre-match. It slows down, then stops, if the allowance runs low.</td></tr>
+  </table>
+  <p class="small">All downloads are polite: about one request every 1.5–2 seconds. Past seasons are downloaded once and cached. The rest is fetched at most a few times a day.
+  football-data.co.uk and fixturedownload.com allow general access in their robots.txt files, and ask that their data isn't used to train AI models (it isn't: it only feeds this page).
+  Personal, non-commercial use only.</p></div>
+
+  <div class="card"><h3>Limits to keep in mind</h3>
+  <ul>
+   <li>Football results are mostly luck in the short run. Even a perfect model would rarely give anyone more than about 75–80%, and draws happen in roughly a quarter of games.</li>
+   <li>The bookmakers know things we don't (team news, line-ups, injuries in the EFL, money from informed bettors). Their odds also move after we capture them.</li>
+   <li>Manager and injury effects use sensible but untested sizes. They were not part of the back-test.</li>
+   <li>Ratings can't see summer transfers, so early-season estimates are weaker.</li>
+   <li>Cup matches and international breaks aren't in the data, so rest days can be wrong for teams that played in midweek cups.</li>
+  </ul></div>`;
+}
+$("#method").innerHTML = methodTab();
+
+$("#foot").innerHTML = `Estimates for interest only: this is not betting advice and nothing here is a sure thing. No bets are placed and no betting accounts are connected.
+Gambling can be addictive. If it stops being fun or you're worried about your own or someone else's gambling, free confidential support is available from the
+<b>National Gambling Helpline (GamCare): 0808 8020 133</b>, open 24 hours, www.gamcare.org.uk. Information and advice are also at <b>BeGambleAware: www.begambleaware.org</b>.`;
+
+render(); renderGaps();
+</script>
+</body>
+</html>

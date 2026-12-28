@@ -49,6 +49,7 @@
   .form .W { color:#0f7b3f; } .form .D { color:#6b7280; } .form .L { color:#b4232c; }
   .cell { cursor:help; border-radius:5px; padding:3px 4px; min-width:58px; display:inline-block; }
   .cell .o { font-weight:600; font-size:14px; }
+  .cell .fo { font-weight:600; font-size:12px; color:var(--home); white-space:nowrap; margin-left:3px; }
   .cell .p { font-size:11px; color:var(--muted); display:block; }
   .cell.flag { background:var(--flagbg); outline:1px solid #9fd8b4; }
   .cell.flag .o { color:var(--flag); }
@@ -166,6 +167,7 @@
     <div class="small" style="color:var(--muted);margin:-4px 0 10px">
       Hover over any odds for the breakdown. <span class="legend-chip"></span> = value flag (our estimate higher than the bookmakers' margin-free chance).
       Odds are decimal (2.50 means a £1 stake returns £2.50 including the stake). Percentages are chances out of 100.
+      The bookmakers' actual odds include their profit margin, so compare our odds with their margin-free (“fair”) odds instead.
       Once a game's line-ups are confirmed (<span class="xi">XI ✓</span>), a figure in brackets after our chances, such as <span class="luchg up">(+2.1)</span>, shows how much the line-ups changed them, in percentage points.
     </div>
     <div id="tables"></div>
@@ -325,6 +327,8 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const pct = p => (p * 100).toFixed(1) + "%";
 const odds = p => (1 / p).toFixed(2);
+// bookmakers' average price, with the same price after removing their margin (comparable with our odds) beside it
+const bkPrice = (m, i) => `<span class="o">${m.odds.avg[i].toFixed(2)}</span> <span class="fo">${odds(m.market[i])} fair</span><span class="p">${pct(m.market[i])}</span>`;
 const LEAGUES = [["E0","Premier League"],["E1","Championship"],["E2","League One"],["E3","League Two"]];
 const OUT = ["Home win","Draw","Away win"];
 
@@ -350,7 +354,7 @@ const started = m => Date.now() >= Date.parse(m.ko_utc);
 const startedTag = m => started(m) ? ' <span class="started" title="This game has kicked off. The figures are the last ones from before kick-off.">started</span>' : "";
 
 // ---------- header
-$("#sub").textContent = `Premier League and EFL, ${dayShort(D.from)} to ${dayShort(D.to)} · data refreshed ${D.generated} · results up to ${D.last_result}`;
+$("#sub").textContent = `Premier League and EFL, ${dayShort(D.from)} to ${dayShort(D.to)} · data refreshed ${D.generated} · results up to ${D.last_result}${D.filled_results ? ` (${D.filled_results} are scores only so far; expected-goals form for those games will follow)` : ""}`;
 
 const withOdds = D.odds_count, total = D.matches.length;
 if (withOdds) {
@@ -439,20 +443,20 @@ function renderGaps() {
       <b>${n + 1}. ${outcome(r.m, r.i)}</b> <span class="good" style="float:right">+${r.diff.toFixed(1)} pts</span><br>
       <span class="pos">${dayShort(r.m.date)}, ${esc(r.m.ko)}${startedTag(r.m)} · ${esc(r.m.home)} v ${esc(r.m.away)} · ${esc(r.m.league)}</span>${xiTag(r.m.lineup_h || r.m.lineup_a)}</div>
       <table><tr><th>Bookmakers</th><th>${state.gapSource === "model" ? "Our model" : "Our estimate"}</th></tr><tr>
-      <td><span class="cell" data-tip="mkt" data-i="${r.idx}" data-o="${r.i}"><span class="o">${r.m.odds.avg[r.i].toFixed(2)}</span><span class="p">${pct(r.m.market[r.i])} fair</span></span></td>
+      <td><span class="cell" data-tip="mkt" data-i="${r.idx}" data-o="${r.i}">${bkPrice(r.m, r.i)}</span></td>
       <td><span class="cell" data-tip="${tipKind}" data-i="${r.idx}" data-o="${r.i}"><span class="o">${odds(r.ours)}</span><span class="p">${pct(r.ours)}${luChg(r.ours, r.pre)}</span></span></td>
       </tr></table></div>`).join("") + `<p class="small" style="color:var(--muted)">${rows.length} outcomes listed.</p>`;
     return;
   }
   $("#gapTable").innerHTML = btLine + `<table class="fx"><thead><tr>
     <th>#</th><th>Kick-off</th><th style="text-align:left">Match</th><th style="text-align:left">Outcome</th>
-    <th class="grp">Bookmakers' average odds<br>(margin-free chance)</th><th class="grp">${what}<br>(its fair odds)</th><th class="grp">Difference<br>(points)</th>
+    <th class="grp">Bookmakers' average odds<br>(and margin-free “fair” odds)</th><th class="grp">${what}<br>(its fair odds)</th><th class="grp">Difference<br>(points)</th>
     </tr></thead><tbody>${rows.map((r, n) => `<tr>
       <td class="ko">${n + 1}</td><td class="ko">${dayShort(r.m.date)}<br>${esc(r.m.ko)}${startedTag(r.m)}</td>
       <td class="match"><span class="team">${esc(r.m.home)}</span> v <span class="team">${esc(r.m.away)}</span>${xiTag(r.m.lineup_h || r.m.lineup_a)}<br>
         <span class="pos">${esc(r.m.league)}</span></td>
       <td style="text-align:left"><b>${outcome(r.m, r.i)}</b></td>
-      <td class="grp"><span class="cell" data-tip="mkt" data-i="${r.idx}" data-o="${r.i}"><span class="o">${r.m.odds.avg[r.i].toFixed(2)}</span><span class="p">${pct(r.m.market[r.i])} fair</span></span></td>
+      <td class="grp"><span class="cell" data-tip="mkt" data-i="${r.idx}" data-o="${r.i}">${bkPrice(r.m, r.i)}</span></td>
       <td class="grp"><span class="cell" data-tip="${tipKind}" data-i="${r.idx}" data-o="${r.i}"><span class="o">${odds(r.ours)}</span><span class="p">${pct(r.ours)}${luChg(r.ours, r.pre)}</span></span></td>
       <td class="grp"><b>+${r.diff.toFixed(1)}</b></td></tr>`).join("")}</tbody></table>
     <p class="small" style="color:var(--muted)">${rows.length} outcome${rows.length > 1 ? "s" : ""} listed. Every game appears at most twice, because the three chances in a game add up to 100 for both us and the bookmakers.</p>`;
@@ -485,8 +489,9 @@ function render() {
       ms.forEach(({ m, fin, flags }) => {
         const idx = D.matches.indexOf(m);
         const cell = (kind, i, o, p, extra, cls) => `<td><span class="cell${cls || ""}" data-tip="${kind}" data-i="${idx}" data-o="${i}"><span class="o">${o}</span><span class="p">${p}${extra || ""}</span></span></td>`;
-        const bk = m.odds ? [0, 1, 2].map(i => cell("mkt", i, m.odds.avg[i].toFixed(2), pct(m.market[i]))).join("")
+        const bk = m.odds ? [0, 1, 2].map(i => cell("mkt", i, m.odds.avg[i].toFixed(2), "")).join("")
                           : '<td colspan="3"><span class="nodata">not yet published</span></td>';
+        const fair = m.odds ? [0, 1, 2].map(i => cell("mkt", i, odds(m.market[i]), pct(m.market[i]))).join("") : "";
         const pmp = preModel(m), pfp = preFinal(m);
         const md = [0, 1, 2].map(i => cell("model", i, odds(m.model[i]), pct(m.model[i]) + luChg(m.model[i], pmp && pmp[i]))).join("");
         const fn = [0, 1, 2].map(i => cell("final", i, odds(fin[i]), pct(fin[i]) + luChg(fin[i], pfp && pfp[i]),
@@ -497,6 +502,7 @@ function render() {
           ${formHtml(m.info.form_h)} <span class="pos">v</span> ${formHtml(m.info.form_a)}</div>
           <table><tr><th class="rl"></th><th>Home</th><th>Draw</th><th>Away</th></tr>
           <tr><td class="rl">Bookmakers</td>${bk}</tr>
+          ${fair ? `<tr><td class="rl">Bookmakers, margin-free</td>${fair}</tr>` : ""}
           ${state.showModel ? `<tr><td class="rl">Our model</td>${md}</tr>` : ""}
           <tr><td class="rl">Our estimate</td>${fn}</tr></table></div>`);
       });
@@ -504,7 +510,7 @@ function render() {
     }
     out.push(`<h2 class="league">${name}</h2><table class="fx"><thead><tr>
       <th rowspan="2">Kick-off</th><th rowspan="2" style="text-align:left">Match (league position, last 6 results)</th>
-      <th colspan="3" class="grp">Bookmakers' average odds</th>
+      <th colspan="3" class="grp">Bookmakers' average odds (and margin-free “fair” odds)</th>
       ${state.showModel ? '<th colspan="3" class="grp">Our model alone</th>' : ""}
       <th colspan="3" class="grp">Our estimate (model + bookmakers)</th></tr><tr>
       <th class="grp">Home</th><th>Draw</th><th>Away</th>
@@ -513,7 +519,7 @@ function render() {
     ms.forEach(({ m, fin, flags }) => {
       const idx = D.matches.indexOf(m);
       const bk = [0, 1, 2].map(i => m.odds
-        ? `<td${i ? "" : ' class="grp"'}><span class="cell" data-tip="mkt" data-i="${idx}" data-o="${i}"><span class="o">${m.odds.avg[i].toFixed(2)}</span><span class="p">${pct(m.market[i])} fair</span></span></td>`
+        ? `<td${i ? "" : ' class="grp"'}><span class="cell" data-tip="mkt" data-i="${idx}" data-o="${i}">${bkPrice(m, i)}</span></td>`
         : `<td${i ? "" : ' class="grp"'}>${i === 1 ? '<span class="nodata">not yet published</span>' : ""}</td>`).join("");
       const pmp = preModel(m), pfp = preFinal(m);
       const md = state.showModel ? [0, 1, 2].map(i =>
@@ -632,6 +638,7 @@ function tipMarket(m, o) {
   <tr><td>Best single price</td>${b.best.map(v => `<td>${v ? v.toFixed(2) : "–"}</td>`).join("")}</tr>
   ${b.b365 && b.b365[0] ? `<tr><td>Bet365</td>${b.b365.map(v => `<td>${v ? v.toFixed(2) : "–"}</td>`).join("")}</tr>` : ""}
   <tr><td>Chance the odds imply</td>${b.avg.map(v => `<td>${pct(1 / v)}</td>`).join("")}</tr>
+  <tr><td><b>Margin-free odds</b></td>${m.market.map(v => `<td><b>${odds(v)}</b></td>`).join("")}</tr>
   <tr><td><b>Margin-free chance</b></td>${m.market.map(v => `<td><b>${pct(v)}</b></td>`).join("")}</tr></table>
   <div class="small">The three implied chances add up to ${pct(1 + m.margin)}. The extra ${pct(m.margin)} is the bookmakers' margin.
   We remove it with the “power” method, which takes slightly more off long shots, where bookmakers build in more margin.

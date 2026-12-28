@@ -132,6 +132,41 @@ def load_results():
     return rows
 
 
+def fill_missing_results(rows, today):
+    """football-data.co.uk can be several days behind.  Until it catches up, take the final scores
+    of games played before today from the fixture list, so ratings, recent results and league
+    positions are current.  Those rows have no shots, xG or odds, so expected-goals form waits for
+    the full result, which replaces the filled-in one as soon as it is downloaded.
+    Returns the rows to add."""
+    if not rows:
+        return []
+    cur = max(r["season"] for r in rows)
+    have = {(r["lg"], r["home"], r["away"]) for r in rows if r["season"] == cur}   # each pairing is played once a season
+    out = []
+    for lg in LEAGUES:
+        p = os.path.join(RAW, f"fixtures_{lg}.json")
+        if not os.path.exists(p):
+            continue
+        teams = sorted({t for l, h, a in have if l == lg for t in (h, a)})
+        for m in json.load(open(p, encoding="utf-8")):
+            hg, ag = num(m.get("HomeTeamScore")), num(m.get("AwayTeamScore"))
+            if hg is None or ag is None:
+                continue
+            try:
+                t = uk_time(datetime.datetime.strptime(m["DateUtc"][:16], "%Y-%m-%d %H:%M"))
+            except (KeyError, TypeError, ValueError):
+                continue
+            h, a = to_fd(m["HomeTeam"], teams), to_fd(m["AwayTeam"], teams)
+            if not h or not a or t.date() >= today or season_of(t.date()) != cur or (lg, h, a) in have:
+                continue
+            have.add((lg, h, a))
+            out.append({"lg": lg, "date": t.date(), "time": t.strftime("%H:%M"), "season": cur,
+                        "home": h, "away": a, "hg": int(hg), "ag": int(ag),
+                        "hs": None, "as": None, "hst": None, "ast": None, "hxg": None, "axg": None,
+                        "o": [None] * 3, "oc": [None] * 3, "filled": True})
+    return out
+
+
 def fit_xg_proxy(rows):
     """Where real xG is missing (all seasons before 2026-27), estimate it from shots:
     xG ~ a * shots on target + b * other shots, fitted on matches that have both."""
@@ -1152,6 +1187,10 @@ def main():
     if not rows:
         log("No results downloaded yet - run fetch_data.py first.")
         sys.exit(1)
+    filled = fill_missing_results(rows, datetime.date.today())
+    if filled:
+        rows = sorted(rows + filled, key=lambda r: (r["date"], r["time"], r["lg"], r["home"]))
+        log(f"   {len(filled)} recent results not on football-data.co.uk yet: scores taken from the fixture list")
     proxy = fit_xg_proxy(rows)
     log(f"   {len(rows)} past matches; shot-based xG proxy: {proxy[0]:.3f} per shot on target, {proxy[1]:.3f} per other shot")
     st, samples = replay(rows, proxy)
@@ -1204,7 +1243,7 @@ def main():
             team_dates[r["home"]].append(r["date"].isoformat())
             team_dates[r["away"]].append(r["date"].isoformat())
     log(f"   with/without check: {sum(1 for v in wowy.values() for e in v.values() if e['say'])} players with enough games to count so far")
-    record = live_record(rows)
+    record = live_record([r for r in rows if not r.get("filled")])     # scored only on full results
     sc = {k_: v["used"] for k_, v in record["scales"].items()} or {"lineup": 1.0, "news": 1.0, "manager": 1.0}
     log(f"   live record: {record['n']} saved estimates scored so far; adjustment sizes used: {sc}")
     journal = []
@@ -1314,6 +1353,7 @@ def main():
         "backtest": {k: params[k] for k in ("coefs", "cuts", "wm", "wk", "train_seasons", "test_from", "n_train",
                                             "results", "by_season", "flag_check", "calibration", "fitted")},
         "xg_proxy": [round(proxy[0], 3), round(proxy[1], 3)],
+        "filled_results": len(filled),
         "last_result": max(r["date"] for r in rows).strftime("%d %B %Y"),
         "live_record": record, "journal_saved_this_week": n_saved,
         "seasons": {"prod": params.get("prod_seasons"), "n_prod": params.get("n_prod")},
